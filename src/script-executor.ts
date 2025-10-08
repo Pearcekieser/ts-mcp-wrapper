@@ -1,5 +1,6 @@
 import { transformSync } from "esbuild";
 import vm from "vm";
+import ts from "typescript";
 import { MCPClientPool } from "./mcp-client-pool.js";
 import { SpecGenerator } from "./spec-generator.js";
 import { BedrockClient } from "./bedrock-client.js";
@@ -16,6 +17,19 @@ export class ScriptExecutor {
   }
 
   async execute(script: string): Promise<any> {
+    // Validate TypeScript syntax
+    const validation = ts.transpileModule(script, {
+      compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
+      reportDiagnostics: true,
+    });
+    
+    if (validation.diagnostics && validation.diagnostics.length > 0) {
+      const errors = validation.diagnostics.map(d => 
+        `Line ${d.file?.getLineAndCharacterOfPosition(d.start!).line}: ${ts.flattenDiagnosticMessageText(d.messageText, '\n')}`
+      ).join('\n');
+      throw new Error(`TypeScript validation failed:\n${errors}`);
+    }
+
     // Compile TypeScript to JavaScript (CommonJS for easier module handling)
     let compiled;
     try {

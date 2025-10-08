@@ -62,25 +62,22 @@ async function runTest() {
     });
     await memoryClient.connect(memoryTransport);
     
-    try {
-      const graphResult: any = await memoryClient.callTool({
-        name: "read_graph",
-        arguments: {},
+    const graphResult: any = await memoryClient.callTool({
+      name: "read_graph",
+      arguments: {},
+    });
+    const graphText = graphResult.content[0].text;
+    const graph = JSON.parse(graphText);
+    const entities = graph?.entities || [];
+    
+    if (entities.length > 0) {
+      await memoryClient.callTool({
+        name: "delete_entities",
+        arguments: { entityNames: entities.map((e: any) => e.name) },
       });
-      const graphText = graphResult.content[0].text;
-      const graph = JSON.parse(graphText);
-      const entities = graph?.entities || [];
-      
-      if (entities.length > 0) {
-        await memoryClient.callTool({
-          name: "delete_entities",
-          arguments: { entityNames: entities.map((e: any) => e.name) },
-        });
-      }
-      console.log(`✅ Deleted ${entities.length} existing entities\n`);
-    } finally {
-      await memoryClient.close();
     }
+    console.log(`✅ Deleted ${entities.length} existing entities\n`);
+    await memoryClient.close();
 
     console.log("4️⃣  Testing get-spec...");
     const specResult: any = await client.callTool({
@@ -89,7 +86,7 @@ async function runTest() {
     });
     const spec = specResult.content[0].text;
     
-    console.log("   Spec preview:\n" + spec.substring(0, 1024) + "...\n");
+    console.log("   Spec preview:\n" + spec + "...\n");
     
     if (!spec.includes("memory")) {
       throw new Error("Spec doesn't include memory tools");
@@ -131,7 +128,9 @@ ${spec}
 
 Write a TypeScript script that:
 1. Creates an entity in the knowledge graph with name "TestEntity", type "Test", and observation "Created by Bedrock"
-2. Returns an object with success: true and entityName: "TestEntity"
+2. Reads the knowledge graph using memory_read_graph (which returns a JSON string, so parse it)
+3. Filters the parsed entities array for the entity named "TestEntity"
+4. Returns an object with: { success: true, entityName: "TestEntity", observation: string } where observation is the first observation from the filtered entity
 
 The script must default export an async function with no parameters.
 Return ONLY the TypeScript code, no explanation or markdown.`;
@@ -169,22 +168,32 @@ Return ONLY the TypeScript code, no explanation or markdown.`;
     
     const bedrockOutput = JSON.parse(resultText);
     
-    console.log(`✅ Bedrock-generated script executed successfully\n Output:${JSON.stringify(bedrockOutput)}`);
+    if (!bedrockOutput.success || !bedrockOutput.entityName || !bedrockOutput.observation) {
+      throw new Error(`Bedrock script output missing required fields: ${JSON.stringify(bedrockOutput)}`);
+    }
+    
+    if (bedrockOutput.observation !== "Created by Bedrock") {
+      throw new Error(`Expected observation "Created by Bedrock", got "${bedrockOutput.observation}"`);
+    }
+    
+    console.log(`✅ Bedrock-generated script executed successfully`);
+    console.log(`   Output: ${JSON.stringify(bedrockOutput)}\n`);
 
     console.log("🎉 All tests passed!\n");
     clearTimeout(timeout);
     process.exit(0);
   } catch (error: any) {
     console.error("❌ Test failed:", error.message);
+    if (error.stack) {
+      console.error("Stack trace:", error.stack);
+    }
     clearTimeout(timeout);
     process.exit(1);
   } finally {
     if (client) {
-      await client.close().catch(() => {});
+      await client.close();
     }
-    try {
-      unlinkSync(configPath);
-    } catch {}
+    unlinkSync(configPath);
   }
 }
 
