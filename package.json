@@ -1,0 +1,30 @@
+{
+  "name": "ts-mcp-meta",
+  "version": "0.1.0",
+  "description": "A Model Context Protocol meta-server for TypeScript scripting across multiple MCPs",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "ts-mcp-meta": "./build/index.js"
+  },
+  "files": [
+    "build"
+  ],
+  "scripts": {
+    "build": "tsc && node -e \"require('fs').chmodSync('build/index.js', '755')\"",
+    "prepare": "npm run build",
+    "watch": "tsc --watch",
+    "test": "npm run build && node build/test.js",
+    "inspector": "npx @modelcontextprotocol/inspector build/index.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.901.0",
+    "@modelcontextprotocol/sdk": "0.6.0",
+    "esbuild": "^0.25.10",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.19",
+    "typescript": "^5.3.3"
+  }
+}
