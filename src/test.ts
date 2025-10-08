@@ -161,9 +161,15 @@ Return ONLY the TypeScript code, no explanation or markdown.`;
       name: "run-script",
       arguments: { script: generatedScript },
     });
-    const bedrockOutput = JSON.parse(bedrockResult.content[0].text);
     
-    console.log(`✅ Bedrock-generated script executed successfully\n`);
+    const resultText = bedrockResult.content[0].text;
+    if (bedrockResult.isError) {
+      throw new Error(`Bedrock script failed: ${resultText}`);
+    }
+    
+    const bedrockOutput = JSON.parse(resultText);
+    
+    console.log(`✅ Bedrock-generated script executed successfully\n Output:${JSON.stringify(bedrockOutput)}`);
 
     console.log("🎉 All tests passed!\n");
     clearTimeout(timeout);

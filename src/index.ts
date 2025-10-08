@@ -7,6 +7,7 @@ import { MCPClientPool } from "./mcp-client-pool.js";
 import { SpecGenerator } from "./spec-generator.js";
 import { ScriptExecutor } from "./script-executor.js";
 import { loadConfig } from "./config.js";
+import { tryCatch } from "./try-catch.js";
 
 const server = new Server(
   {
@@ -56,30 +57,50 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   switch (request.params.name) {
     case "get-spec": {
-      const spec = await specGenerator.generateSpec();
+      const result = await tryCatch(specGenerator.generateSpec());
+      if (result.error) {
+        return {
+          content: [{ 
+            type: "text", 
+            text: `Failed to generate spec: ${result.error.message}\n\nThis error occurred while introspecting MCP servers and generating TypeScript definitions. Check that all configured MCP servers are running and accessible.`
+          }],
+          isError: true,
+        };
+      }
       return {
-        content: [{ type: "text", text: spec }],
+        content: [{ type: "text", text: result.data }],
       };
     }
 
     case "run-script": {
       const script = String(request.params.arguments?.script);
       if (!script) {
-        throw new Error("Script is required");
+        return {
+          content: [{ type: "text", text: "Script parameter is required" }],
+          isError: true,
+        };
       }
 
-      try {
-        const result = await scriptExecutor.execute(script);
+      const result = await tryCatch(scriptExecutor.execute(script));
+      if (result.error) {
         return {
-          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+          content: [{ 
+            type: "text", 
+            text: `Script execution failed: ${result.error.message}\n\nThis could be due to:\n- TypeScript compilation errors in your script\n- Runtime errors when calling MCP tools\n- Invalid tool arguments\n\nReview your script syntax and ensure tool calls match the generated spec from get-spec.`
+          }],
+          isError: true,
         };
-      } catch (error: any) {
-        throw new Error(`Script execution failed: ${error.message}`);
       }
+      return {
+        content: [{ type: "text", text: JSON.stringify(result.data, null, 2) }],
+      };
     }
 
     default:
-      throw new Error(`Unknown tool: ${request.params.name}`);
+      return {
+        content: [{ type: "text", text: `Unknown tool: ${request.params.name}` }],
+        isError: true,
+      };
   }
 });
 

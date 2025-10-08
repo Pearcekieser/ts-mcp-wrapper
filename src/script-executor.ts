@@ -3,6 +3,7 @@ import vm from "vm";
 import { MCPClientPool } from "./mcp-client-pool.js";
 import { SpecGenerator } from "./spec-generator.js";
 import { BedrockClient } from "./bedrock-client.js";
+import { tryCatch } from "./try-catch.js";
 
 export class ScriptExecutor {
   private bedrockClient: BedrockClient;
@@ -15,37 +16,44 @@ export class ScriptExecutor {
   }
 
   async execute(script: string): Promise<any> {
+    // Compile TypeScript to JavaScript (CommonJS for easier module handling)
+    let compiled;
     try {
-      // Compile TypeScript to JavaScript (CommonJS for easier module handling)
-      const compiled = transformSync(script, {
+      compiled = transformSync(script, {
         loader: "ts",
         format: "cjs",
         target: "es2020",
       });
-
-      // Create tool proxies
-      const tools = this.clientPool.getTools();
-      const toolProxies: Record<string, any> = {};
-
-      for (const [fullName, { serverName, tool }] of tools.entries()) {
-        const proxyName = fullName.replace("::", "_");
-        toolProxies[proxyName] = async (args: any) => {
-          const result = await this.clientPool.callTool(serverName, tool.name, args);
-          return this.unwrapMCPResult(result);
-        };
-      }
-
-      // Execute the script
-      const result = await this.evaluateModule(compiled.code, toolProxies);
-      return result;
     } catch (error: any) {
-      try {
-        const summary = await this.bedrockClient.summarizeError(error);
-        throw new Error(`${error.message}\n\nSuggestion: ${summary}`);
-      } catch {
-        throw error;
-      }
+      throw new Error(`TypeScript compilation failed: ${error.message}`);
     }
+
+    // Create tool proxies
+    const tools = this.clientPool.getTools();
+    const toolProxies: Record<string, any> = {};
+
+    for (const [fullName, { serverName, tool }] of tools.entries()) {
+      const proxyName = fullName.replace("::", "_");
+      toolProxies[proxyName] = async (args: any) => {
+        const result = await tryCatch(
+          this.clientPool.callTool(serverName, tool.name, args)
+        );
+        if (result.error) {
+          throw new Error(`Tool '${proxyName}' failed: ${result.error.message}`);
+        }
+        return this.unwrapMCPResult(result.data);
+      };
+    }
+
+    // Execute the script
+    const result = await tryCatch(this.evaluateModule(compiled.code, toolProxies));
+    if (result.error) {
+      const summaryResult = await tryCatch(this.bedrockClient.summarizeError(result.error));
+      const suggestion = summaryResult.error ? result.error.message : summaryResult.data;
+      throw new Error(`${result.error.message}\n\nSuggestion: ${suggestion}`);
+    }
+    
+    return result.data;
   }
 
   private unwrapMCPResult(result: any): any {
