@@ -26,6 +26,7 @@ export class SpecGenerator {
       lines.push(`/**`);
       lines.push(` * ${tool.description || toolName}`);
       lines.push(` * @server ${serverName}`);
+      lines.push(` * @returns The tool result content (typically a string, but may be JSON that needs parsing)`);
       lines.push(` */`);
 
       let inputType: string;

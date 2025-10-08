@@ -2,6 +2,13 @@
 
 A Model Context Protocol (MCP) server that enables dynamic TypeScript scripting across multiple configured MCP servers.
 
+## Outcome!
+It worked really well, auto-gen and tests working, but MCP does not provide a return structure definition.  Therefor I cannot generate types for the return, as a result we are quite limited in terms of building a script that could cover nested or pipelined tool calls. 
+
+It was a fun project that I vibecoded during evening tv. But I suspect this is the end of the project because the structure is insufficient to detect all the required info.  
+
+*If I wanted to keep going:* On meta-server init I could try to run enough of the endpoints to auto detect the result.  AND / OR I could store the results somewhere and have this MCP learn / update it's types over time based on results.  
+
 ## Purpose
 
 This MCP acts as a meta-layer that:
